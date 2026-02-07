@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>家計簿レポート</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#111110;--bg2:#1a1a18;--bg3:#232320;--bg4:#2c2c28;
+  --fg:#e8e4dc;--fg2:#a8a49a;--fg3:#706c64;
+  --amber:#e8a84c;--amber2:#d4943a;--amber-dim:rgba(232,168,76,.12);
+  --red:#d4564e;--red-dim:rgba(212,86,78,.1);
+  --green:#6bba6b;--green-dim:rgba(107,186,107,.1);
+  --blue:#5b9bd5;--blue-dim:rgba(91,155,213,.1);
+  --radius:10px;--radius-sm:6px;
+  --font:'Zen Kaku Gothic New',sans-serif;
+  --mono:'DM Mono',monospace;
+}
+html{font-size:15px;scroll-behavior:smooth}
+body{
+  background:var(--bg);color:var(--fg);
+  font-family:var(--font);line-height:1.6;
+  min-height:100vh;
+  -webkit-font-smoothing:antialiased;
+}
+body::before{
+  content:'';position:fixed;inset:0;z-index:9999;pointer-events:none;
+  opacity:.035;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  background-size:128px 128px;
+}
+.container{max-width:1120px;margin:0 auto;padding:0 24px}
+header{padding:56px 0 40px;border-bottom:1px solid var(--bg3)}
+header .eyebrow{
+  font-family:var(--mono);font-size:.7rem;
+  text-transform:uppercase;letter-spacing:.2em;
+  color:var(--fg3);margin-bottom:8px;
+}
+header h1{
+  font-size:2.4rem;font-weight:900;
+  letter-spacing:-.02em;line-height:1.15;
+  background:linear-gradient(135deg,var(--fg),var(--amber));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;
+}
+header .period{margin-top:10px;font-size:.85rem;color:var(--fg2);font-weight:500}
+header .period span{
+  display:inline-block;background:var(--amber-dim);color:var(--amber);
+  padding:2px 10px;border-radius:20px;
+  font-family:var(--mono);font-size:.75rem;
+  margin-left:8px;vertical-align:middle;
+}
+.stats{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+  gap:14px;padding:32px 0 0;
+}
+.stat-card{
+  background:var(--bg2);border:1px solid var(--bg3);
+  border-radius:var(--radius);padding:20px 22px;
+  position:relative;overflow:hidden;transition:border-color .2s;
+}
+.stat-card:hover{border-color:var(--bg4)}
+.stat-card .label{
+  font-size:.7rem;font-weight:500;text-transform:uppercase;
+  letter-spacing:.12em;color:var(--fg3);margin-bottom:8px;
+}
+.stat-card .value{
+  font-size:1.65rem;font-weight:900;
+  font-family:var(--mono);letter-spacing:-.02em;color:var(--fg);
+}
+.stat-card .sub{font-size:.72rem;color:var(--fg3);margin-top:4px;font-family:var(--mono)}
+.stat-card.highlight{border-color:var(--amber);background:var(--amber-dim)}
+.stat-card.highlight .value{color:var(--amber)}
+.stat-card::after{
+  content:'';position:absolute;top:0;right:0;
+  width:60px;height:60px;border-radius:0 var(--radius) 0 60px;opacity:.04;
+}
+.stat-card:nth-child(1)::after{background:var(--amber)}
+.stat-card:nth-child(2)::after{background:var(--green)}
+.stat-card:nth-child(3)::after{background:var(--red)}
+.stat-card:nth-child(4)::after{background:var(--blue)}
+section{padding:40px 0}
+section+section{border-top:1px solid var(--bg3)}
+.section-title{font-size:1.1rem;font-weight:700;margin-bottom:6px}
+.section-sub{font-size:.78rem;color:var(--fg3);margin-bottom:24px}
+.charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.chart-box{
+  background:var(--bg2);border:1px solid var(--bg3);
+  border-radius:var(--radius);padding:24px;position:relative;
+}
+.chart-box h3{font-size:.82rem;font-weight:700;margin-bottom:4px}
+.chart-box .chart-sub{font-size:.7rem;color:var(--fg3);margin-bottom:18px}
+.chart-box canvas{max-height:320px}
+.toggle-wrap{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.toggle{
+  position:relative;width:42px;height:24px;
+  background:var(--bg4);border-radius:12px;cursor:pointer;border:none;transition:background .2s;
+}
+.toggle.active{background:var(--amber)}
+.toggle::after{
+  content:'';position:absolute;top:3px;left:3px;
+  width:18px;height:18px;border-radius:50%;
+  background:var(--fg);transition:transform .2s;
+}
+.toggle.active::after{transform:translateX(18px)}
+.toggle-label{font-size:.72rem;color:var(--fg2);font-weight:500;cursor:pointer;user-select:none}
+.cat-list{display:flex;flex-direction:column;gap:8px}
+.cat-row{
+  display:grid;grid-template-columns:32px 1fr auto auto;
+  align-items:center;gap:12px;
+  background:var(--bg2);border:1px solid var(--bg3);
+  border-radius:var(--radius-sm);padding:12px 16px;
+  cursor:pointer;transition:all .15s;
+}
+.cat-row:hover{border-color:var(--amber);background:var(--amber-dim)}
+.cat-row .cat-icon{font-size:1.15rem;text-align:center}
+.cat-row .cat-name{font-size:.82rem;font-weight:700}
+.cat-row .cat-amount{
+  font-family:var(--mono);font-size:.85rem;font-weight:700;
+  color:var(--amber);text-align:right;
+}
+.cat-row .cat-pct{
+  font-family:var(--mono);font-size:.68rem;
+  color:var(--fg3);text-align:right;min-width:42px;
+}
+.cat-row.active{border-color:var(--amber);background:var(--amber-dim)}
+.sub-detail{
+  background:var(--bg2);border:1px solid var(--bg3);
+  border-radius:var(--radius);padding:24px;margin-top:20px;display:none;
+}
+.sub-detail.visible{display:block}
+.sub-detail h3{font-size:.85rem;font-weight:700;margin-bottom:16px}
+.sub-item{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:8px 0;border-bottom:1px solid var(--bg3);
+}
+.sub-item:last-child{border:none}
+.sub-item .si-name{font-size:.8rem;color:var(--fg2)}
+.sub-item .si-name .si-count{font-family:var(--mono);font-size:.65rem;color:var(--fg3);margin-left:6px}
+.sub-item .si-amount{font-family:var(--mono);font-size:.82rem;font-weight:700;color:var(--fg)}
+.sub-item.outlier-item .si-amount{color:var(--red)}
+.sub-item .si-bar{flex:1;margin:0 16px;height:4px;background:var(--bg4);border-radius:2px;overflow:hidden}
+.sub-item .si-bar-fill{height:100%;border-radius:2px;background:var(--amber);transition:width .4s ease}
+.sub-table{width:100%}
+.sub-table-row{
+  display:grid;grid-template-columns:36px 1fr auto auto;
+  align-items:center;gap:12px;padding:14px 16px;
+  border-bottom:1px solid var(--bg3);transition:background .15s;
+}
+.sub-table-row:hover{background:var(--bg2)}
+.sub-table-row:last-child{border:none}
+.sub-table-row .st-icon{font-size:1.1rem;text-align:center}
+.sub-table-row .st-name{font-size:.82rem;font-weight:700}
+.sub-table-row .st-name .st-type{display:block;font-size:.68rem;font-weight:400;color:var(--fg3);margin-top:1px}
+.sub-table-row .st-amount{font-family:var(--mono);font-size:.85rem;font-weight:700;color:var(--fg);text-align:right}
+.sub-table-row .st-bar{width:80px;height:4px;background:var(--bg4);border-radius:2px;overflow:hidden}
+.sub-table-row .st-bar-fill{height:100%;border-radius:2px;background:var(--amber)}
+.sub-total{
+  display:flex;justify-content:space-between;padding:16px;
+  background:var(--bg2);border-radius:var(--radius-sm);margin-top:8px;
+}
+.sub-total .label{font-size:.78rem;font-weight:700;color:var(--fg2)}
+.sub-total .value{font-family:var(--mono);font-size:1rem;font-weight:900;color:var(--amber)}
+.insights{display:flex;flex-direction:column;gap:10px}
+.insight{display:flex;gap:14px;padding:16px 20px;border-radius:var(--radius-sm);border-left:3px solid}
+.insight.warning{border-color:var(--red);background:var(--red-dim)}
+.insight.info{border-color:var(--blue);background:var(--blue-dim)}
+.insight.highlight{border-color:var(--amber);background:var(--amber-dim)}
+.insight .ins-title{font-size:.78rem;font-weight:700;margin-bottom:2px}
+.insight.warning .ins-title{color:var(--red)}
+.insight.info .ins-title{color:var(--blue)}
+.insight.highlight .ins-title{color:var(--amber)}
+.insight .ins-desc{font-size:.72rem;color:var(--fg2);line-height:1.5}
+footer{padding:32px 0;border-top:1px solid var(--bg3);text-align:center}
+footer p{font-size:.68rem;color:var(--fg3);font-family:var(--mono)}
+.loading{display:flex;justify-content:center;align-items:center;min-height:60vh}
+.loading-dot{
+  width:8px;height:8px;border-radius:50%;background:var(--amber);
+  margin:0 4px;animation:bounce .6s ease-in-out infinite alternate;
+}
+.loading-dot:nth-child(2){animation-delay:.15s}
+.loading-dot:nth-child(3){animation-delay:.3s}
+@keyframes bounce{to{opacity:.2;transform:translateY(-8px)}}
+.fade-in{opacity:0;transform:translateY(12px);transition:all .5s ease}
+.fade-in.visible{opacity:1;transform:translateY(0)}
+@media(max-width:768px){
+  header h1{font-size:1.7rem}
+  .stats{grid-template-columns:1fr 1fr}
+  .charts-grid{grid-template-columns:1fr}
+  .stat-card .value{font-size:1.3rem}
+}
+@media(max-width:480px){
+  .stats{grid-template-columns:1fr}
+  .container{padding:0 16px}
+  header{padding:36px 0 28px}
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div class="loading">
+    <div class="loading-dot"></div>
+    <div class="loading-dot"></div>
+    <div class="loading-dot"></div>
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   CONFIG: スキーマの enum に対応するフロントエンド定義
+   新しい categoryType / subscriptionType を追加したらここも追加
+   ═══════════════════════════════════════════════════════════════ */
+const CONFIG = {
+  // categoryType enum → アイコン
+  categoryIcons: {
+    grocery:         '🛒',
+    convenience:     '🏪',
+    dining:          '🍽️',
+    online_shopping: '📦',
+    electronics:     '🔌',
+    household:       '🏠',
+    telecom:         '📱',
+    education:       '🎓',
+    utility:         '🔥',
+    entertainment:   '🎬',
+    health:          '💊',
+    transport:       '🚃',
+    clothing:        '👕',
+    insurance:       '🛡️',
+    tax:             '🏛️',
+    other:           '📎',
+  },
+  // subscriptionType enum → アイコン
+  subscriptionIcons: {
+    mobile:     '📱',
+    streaming:  '🎵',
+    app:        '▶️',
+    utility:    '🔥',
+    insurance:  '🛡️',
+    membership: '💳',
+    other:      '📎',
+  },
+  // subscriptionType enum → 日本語ラベル
+  subscriptionLabels: {
+    mobile:     '携帯回線',
+    streaming:  'ストリーミング',
+    app:        'アプリ',
+    utility:    '光熱費',
+    insurance:  '保険',
+    membership: '会員費',
+    other:      'その他',
+  },
+  // 食費に含める categoryType の集合
+  foodTypes: new Set(['grocery', 'convenience', 'dining']),
+  // 外れ値の閾値: 全体の何%を超えたら「大型出費」とするか
+  outlierThreshold: 0.25,
+};
+
+/* ═══════════════════════════════════════════════════════════════
+   DERIVED: JSON から全ての集計値を動的に算出
+   ═══════════════════════════════════════════════════════════════ */
+function computeDerived(data) {
+  const d = {};
+  const cats = data.categories;
+
+  // 総額
+  d.total = cats.reduce((s, c) => s + c.amount, 0);
+
+  // 期間の日数
+  const start = new Date(data.metadata.periodStart);
+  const end = new Date(data.metadata.periodEnd);
+  d.periodDays = Math.round((end - start) / 86400000) + 1;
+
+  // 食費 (CONFIG.foodTypes に該当するカテゴリ)
+  d.foodTotal = cats
+    .filter(c => CONFIG.foodTypes.has(c.type))
+    .reduce((s, c) => s + c.amount, 0);
+  d.dailyFoodAverage = Math.round(d.foodTotal / d.periodDays);
+
+  // サブスク合計
+  d.subscriptionTotal = (data.subscriptions || [])
+    .reduce((s, sub) => s + sub.amount, 0);
+
+  // 外れ値検出: 個別 item が total * threshold を超えるもの
+  d.outliers = [];
+  for (const cat of cats) {
+    for (const item of cat.items) {
+      if (item.amount >= d.total * CONFIG.outlierThreshold) {
+        d.outliers.push({ ...item, categoryName: cat.name });
+      }
+    }
+  }
+
+  // 外れ値除外後の総額
+  d.totalWithoutOutliers = d.total - d.outliers.reduce((s, o) => s + o.amount, 0);
+
+  // 最頻利用店 (全 item の中で count が最大のもの)
+  let best = { name: '-', count: 0, amount: 0 };
+  for (const cat of cats) {
+    for (const item of cat.items) {
+      if (item.count > best.count) {
+        best = { name: item.name, count: item.count, amount: item.amount };
+      }
+    }
+  }
+  d.mostUsedStore = best;
+
+  // カテゴリ別構成比
+  d.percentages = cats.map(c => (d.total > 0 ? (c.amount / d.total) * 100 : 0));
+
+  return d;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   UTILS
+   ═══════════════════════════════════════════════════════════════ */
+function formatCurrency(n, currency) {
+  const symbols = { JPY: '¥', USD: '$', EUR: '€', GBP: '£', CNY: '¥', KRW: '₩' };
+  const sym = symbols[currency] || currency + ' ';
+  return sym + n.toLocaleString('ja-JP');
+}
+
+function formatDate(isoDate) {
+  const d = new Date(isoDate);
+  return `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function formatPeriod(start, end) {
+  const s = new Date(start), e = new Date(end);
+  return `${s.getFullYear()}年${s.getMonth()+1}月${s.getDate()}日〜${e.getMonth()+1}月${e.getDate()}日`;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   INIT
+   ═══════════════════════════════════════════════════════════════ */
+async function init() {
+  const res = await fetch('json/report-202512.json');
+  const data = await res.json();
+  const derived = computeDerived(data);
+  render(data, derived);
+}
+
+function render(data, derived) {
+  const cur = data.metadata.currency;
+  const fmt = n => formatCurrency(n, cur);
+
+  const app = document.getElementById('app');
+  app.innerHTML = `
+    <header>
+      <div class="container">
+        <p class="eyebrow">Monthly Expense Report</p>
+        <h1>家計簿レポート</h1>
+        <p class="period">
+          ${formatPeriod(data.metadata.periodStart, data.metadata.periodEnd)}
+          ${data.metadata.billingDate ? `<span>請求日 ${formatDate(data.metadata.billingDate)}</span>` : ''}
+        </p>
+      </div>
+    </header>
+
+    <div class="container">
+      <div class="stats" id="stats"></div>
+    </div>
+
+    <div class="container">
+      <section class="fade-in" id="sec-charts">
+        <h2 class="section-title">支出の内訳</h2>
+        <p class="section-sub">カテゴリ別の利用金額（${data.categories.length}カテゴリ）</p>
+        <div class="charts-grid">
+          <div class="chart-box">
+            <h3>カテゴリ別構成比</h3>
+            <p class="chart-sub">ドーナツチャートで全体像を把握</p>
+            <div class="toggle-wrap" id="toggleWrap" style="display:none">
+              <button class="toggle" id="outlierToggle" aria-label="大型出費を除外"></button>
+              <span class="toggle-label" id="toggleLabel"></span>
+            </div>
+            <canvas id="doughnutChart"></canvas>
+          </div>
+          <div class="chart-box">
+            <h3>カテゴリ別金額</h3>
+            <p class="chart-sub">棒グラフで金額を比較</p>
+            <canvas id="barChart"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <section class="fade-in" id="sec-categories">
+        <h2 class="section-title">カテゴリ詳細</h2>
+        <p class="section-sub">クリックで内訳を表示</p>
+        <div class="cat-list" id="catList"></div>
+        <div class="sub-detail" id="subDetail"></div>
+      </section>
+
+      ${(data.subscriptions && data.subscriptions.length) ? `
+      <section class="fade-in" id="sec-subs">
+        <h2 class="section-title">サブスク・固定費</h2>
+        <p class="section-sub">毎月の定額支出 — 合計 ${fmt(derived.subscriptionTotal)}/月</p>
+        <div id="subTable"></div>
+      </section>
+      ` : ''}
+
+      ${(data.insights && data.insights.length) ? `
+      <section class="fade-in" id="sec-insights">
+        <h2 class="section-title">インサイト</h2>
+        <p class="section-sub">データから読み取れるポイント</p>
+        <div class="insights" id="insights"></div>
+      </section>
+      ` : ''}
+    </div>
+
+    <footer>
+      <div class="container">
+        <p>${data.metadata.source || 'Kakeibo Report'} — ${formatPeriod(data.metadata.periodStart, data.metadata.periodEnd)}</p>
+      </div>
+    </footer>
+  `;
+
+  renderStats(data, derived, fmt);
+  renderDoughnut(data, derived, fmt, false);
+  renderBar(data, fmt);
+  renderCategories(data, derived, fmt);
+  if (data.subscriptions && data.subscriptions.length) renderSubscriptions(data, fmt);
+  if (data.insights && data.insights.length) renderInsights(data);
+  setupOutlierToggle(data, derived, fmt);
+  observeFadeIns();
+}
+
+/* ───── Stats ───── */
+function renderStats(data, derived, fmt) {
+  const cards = [
+    {
+      label: '総支出',
+      value: fmt(derived.total),
+      sub: derived.outliers.length
+        ? `大型出費除外: ${fmt(derived.totalWithoutOutliers)}`
+        : `${derived.periodDays}日間`,
+      highlight: true,
+    },
+    {
+      label: '食費合計',
+      value: fmt(derived.foodTotal),
+      sub: `1日平均 ${fmt(derived.dailyFoodAverage)}`,
+    },
+    {
+      label: 'サブスク合計',
+      value: fmt(derived.subscriptionTotal),
+      sub: `${(data.subscriptions || []).length}件の定額サービス`,
+    },
+    {
+      label: '最頻利用店',
+      value: derived.mostUsedStore.name,
+      sub: `${derived.mostUsedStore.count}回 / ${fmt(derived.mostUsedStore.amount)}`,
+    },
+  ];
+  document.getElementById('stats').innerHTML = cards.map((c, i) => `
+    <div class="stat-card fade-in${c.highlight ? ' highlight' : ''}" style="animation-delay:${i * 80}ms">
+      <div class="label">${c.label}</div>
+      <div class="value">${c.value}</div>
+      <div class="sub">${c.sub}</div>
+    </div>
+  `).join('');
+}
+
+/* ───── Color palette ───── */
+const COLORS = [
+  '#e8a84c','#5b9bd5','#6bba6b','#d4564e',
+  '#c084c0','#e8796e','#50b8a8','#8b8bca',
+  '#d4a04c','#7bc8e0','#b8d458','#e8b88c',
+  '#6bb8b8','#ca8ea0','#8cba50','#d4c44c'
+];
+
+/* ───── Doughnut ───── */
+let doughnutInstance = null;
+function renderDoughnut(data, derived, fmt, excludeOutliers) {
+  const ctx = document.getElementById('doughnutChart').getContext('2d');
+  if (doughnutInstance) doughnutInstance.destroy();
+
+  const outlierAmounts = new Map();
+  for (const o of derived.outliers) {
+    outlierAmounts.set(o.categoryName, (outlierAmounts.get(o.categoryName) || 0) + o.amount);
+  }
+
+  let labels = [], values = [];
+  for (const c of data.categories) {
+    let amt = c.amount;
+    if (excludeOutliers && outlierAmounts.has(c.name)) {
+      amt -= outlierAmounts.get(c.name);
+    }
+    if (amt > 0) {
+      labels.push(c.name);
+      values.push(amt);
+    }
+  }
+
+  doughnutInstance = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{
+        data: values,
+        backgroundColor: COLORS.slice(0, labels.length),
+        borderColor: '#111110',
+        borderWidth: 2,
+        hoverBorderColor: '#e8e4dc',
+        hoverBorderWidth: 2,
+      }]
+    },
+    options: {
+      responsive: true,
+      cutout: '62%',
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: {
+            color: '#a8a49a',
+            font: { family: "'Zen Kaku Gothic New',sans-serif", size: 11 },
+            padding: 12, usePointStyle: true, pointStyleWidth: 8,
+          }
+        },
+        tooltip: {
+          backgroundColor: '#232320',
+          titleColor: '#e8e4dc',
+          bodyColor: '#a8a49a',
+          borderColor: '#2c2c28',
+          borderWidth: 1,
+          titleFont: { family: "'Zen Kaku Gothic New',sans-serif", weight: '700' },
+          bodyFont: { family: "'DM Mono',monospace", size: 12 },
+          callbacks: {
+            label: ctx => {
+              const sum = values.reduce((a,b)=>a+b,0);
+              return ` ${fmt(ctx.raw)}  (${((ctx.raw/sum)*100).toFixed(1)}%)`;
+            }
+          }
+        }
+      },
+      animation: { animateRotate: true, duration: 800 }
+    }
+  });
+}
+
+/* ───── Bar ───── */
+function renderBar(data, fmt) {
+  const ctx = document.getElementById('barChart').getContext('2d');
+  const cats = data.categories;
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: cats.map(c => c.name),
+      datasets: [{
+        data: cats.map(c => c.amount),
+        backgroundColor: COLORS.slice(0, cats.length).map(c => c + '88'),
+        borderColor: COLORS.slice(0, cats.length),
+        borderWidth: 1, borderRadius: 4,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#232320',
+          titleColor: '#e8e4dc',
+          bodyColor: '#a8a49a',
+          borderColor: '#2c2c28',
+          borderWidth: 1,
+          bodyFont: { family: "'DM Mono',monospace", size: 12 },
+          callbacks: { label: ctx => ' ' + fmt(ctx.raw) }
+        }
+      },
+      scales: {
+        x: {
+          ticks: {
+            color: '#706c64',
+            font: { family: "'DM Mono',monospace", size: 10 },
+            callback: v => v >= 10000 ? (v/10000)+'万' : v >= 1000 ? (v/1000)+'千' : v
+          },
+          grid: { color: '#232320' }
+        },
+        y: {
+          ticks: {
+            color: '#a8a49a',
+            font: { family: "'Zen Kaku Gothic New',sans-serif", size: 11, weight: '500' }
+          },
+          grid: { display: false }
+        }
+      },
+      animation: { duration: 600 }
+    }
+  });
+}
+
+/* ───── Outlier toggle (動的に表示/非表示) ───── */
+function setupOutlierToggle(data, derived, fmt) {
+  const wrap = document.getElementById('toggleWrap');
+  if (!derived.outliers.length) return; // 外れ値がなければトグル自体を出さない
+
+  wrap.style.display = 'flex';
+  const label = document.getElementById('toggleLabel');
+  const names = derived.outliers.map(o => `${o.name} (${fmt(o.amount)})`).join(', ');
+  label.textContent = `${names} を除外`;
+
+  const btn = document.getElementById('outlierToggle');
+  let excluded = false;
+  btn.addEventListener('click', () => {
+    excluded = !excluded;
+    btn.classList.toggle('active', excluded);
+    renderDoughnut(data, derived, fmt, excluded);
+  });
+}
+
+/* ───── Category list ───── */
+function renderCategories(data, derived, fmt) {
+  const list = document.getElementById('catList');
+  const total = derived.total;
+  const isOutlierItem = (item) => item.amount >= total * CONFIG.outlierThreshold;
+
+  list.innerHTML = data.categories.map((c, i) => {
+    const icon = CONFIG.categoryIcons[c.type] || CONFIG.categoryIcons.other;
+    const pct = derived.percentages[i];
+    return `
+      <div class="cat-row" data-idx="${i}">
+        <span class="cat-icon">${icon}</span>
+        <span class="cat-name">${c.name}</span>
+        <span class="cat-amount">${fmt(c.amount)}</span>
+        <span class="cat-pct">${pct.toFixed(1)}%</span>
+      </div>
+    `;
+  }).join('');
+
+  list.querySelectorAll('.cat-row').forEach(row => {
+    row.addEventListener('click', () => {
+      list.querySelectorAll('.cat-row').forEach(r => r.classList.remove('active'));
+      row.classList.add('active');
+      const cat = data.categories[+row.dataset.idx];
+      showSubDetail(cat, fmt, isOutlierItem);
+    });
+  });
+}
+
+function showSubDetail(cat, fmt, isOutlierItem) {
+  const el = document.getElementById('subDetail');
+  const icon = CONFIG.categoryIcons[cat.type] || CONFIG.categoryIcons.other;
+  const maxAmt = Math.max(...cat.items.map(i => i.amount));
+  el.innerHTML = `
+    <h3>${icon} ${cat.name}の内訳</h3>
+    ${cat.items.map(item => {
+      const outlier = isOutlierItem(item);
+      return `
+        <div class="sub-item${outlier ? ' outlier-item' : ''}">
+          <span class="si-name">
+            ${item.name}
+            <span class="si-count">${item.count}回</span>
+            ${outlier ? ' <span style="color:var(--red);font-size:.65rem">● 大型出費</span>' : ''}
+            ${item.isRecurring ? ' <span style="color:var(--blue);font-size:.65rem">● 定額</span>' : ''}
+          </span>
+          <div class="si-bar"><div class="si-bar-fill" style="width:${(item.amount/maxAmt*100).toFixed(1)}%"></div></div>
+          <span class="si-amount">${fmt(item.amount)}</span>
+        </div>
+      `;
+    }).join('')}
+  `;
+  el.classList.add('visible');
+}
+
+/* ───── Subscriptions ───── */
+function renderSubscriptions(data, fmt) {
+  const subs = data.subscriptions;
+  const maxSub = Math.max(...subs.map(s => s.amount));
+  const el = document.getElementById('subTable');
+  el.innerHTML = `
+    <div class="sub-table">
+      ${subs.map(s => {
+        const icon = CONFIG.subscriptionIcons[s.type] || CONFIG.subscriptionIcons.other;
+        const typeLabel = CONFIG.subscriptionLabels[s.type] || s.type;
+        return `
+          <div class="sub-table-row">
+            <span class="st-icon">${icon}</span>
+            <span class="st-name">${s.name}<span class="st-type">${typeLabel}</span></span>
+            <div class="st-bar"><div class="st-bar-fill" style="width:${(s.amount/maxSub*100).toFixed(1)}%"></div></div>
+            <span class="st-amount">${fmt(s.amount)}</span>
+          </div>
+        `;
+      }).join('')}
+    </div>
+    <div class="sub-total">
+      <span class="label">月額合計</span>
+      <span class="value">${fmt(subs.reduce((a,s) => a+s.amount, 0))}</span>
+    </div>
+  `;
+}
+
+/* ───── Insights ───── */
+function renderInsights(data) {
+  document.getElementById('insights').innerHTML = data.insights.map(ins => `
+    <div class="insight ${ins.severity}">
+      <div>
+        <div class="ins-title">${ins.title}</div>
+        <div class="ins-desc">${ins.description}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+/* ───── Scroll observer ───── */
+function observeFadeIns() {
+  const obs = new IntersectionObserver((entries) => {
+    entries.forEach(e => {
+      if (e.isIntersecting) { e.target.classList.add('visible'); obs.unobserve(e.target); }
+    });
+  }, { threshold: 0.1 });
+  document.querySelectorAll('.fade-in').forEach(el => obs.observe(el));
+}
+
+init();
+</script>
+</body>
+</html>

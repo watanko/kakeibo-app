@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "kakeibo-report.schema.json",
+  "title": "家計簿月次レポート",
+  "description": "クレジットカード明細から生成される月次支出レポートのスキーマ定義",
+  "type": "object",
+  "required": ["metadata", "categories"],
+  "additionalProperties": false,
+  "properties": {
+    "metadata": { "$ref": "#/$defs/metadata" },
+    "categories": {
+      "type": "array",
+      "description": "支出カテゴリの一覧。金額降順を推奨",
+      "items": { "$ref": "#/$defs/category" },
+      "minItems": 1
+    },
+    "subscriptions": {
+      "type": "array",
+      "description": "サブスクリプション・固定費の一覧。金額降順を推奨",
+      "items": { "$ref": "#/$defs/subscription" }
+    },
+    "insights": {
+      "type": "array",
+      "description": "データから得られる分析コメント",
+      "items": { "$ref": "#/$defs/insight" }
+    }
+  },
+
+  "$defs": {
+
+    "metadata": {
+      "type": "object",
+      "required": ["periodStart", "periodEnd", "currency"],
+      "additionalProperties": false,
+      "properties": {
+        "periodStart": {
+          "type": "string",
+          "format": "date",
+          "description": "集計期間の開始日 (YYYY-MM-DD)",
+          "examples": ["2025-12-01"]
+        },
+        "periodEnd": {
+          "type": "string",
+          "format": "date",
+          "description": "集計期間の終了日 (YYYY-MM-DD)",
+          "examples": ["2025-12-31"]
+        },
+        "billingDate": {
+          "type": "string",
+          "format": "date",
+          "description": "請求確定日 (YYYY-MM-DD)"
+        },
+        "source": {
+          "type": "string",
+          "description": "データソース（カード名・サービス名）",
+          "examples": ["eナビ クレジットカード", "Moneytree", "MoneyForward"]
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["JPY", "USD", "EUR", "GBP", "CNY", "KRW"],
+          "default": "JPY"
+        }
+      }
+    },
+
+    "categoryType": {
+      "type": "string",
+      "description": "カテゴリの分類タイプ",
+      "enum": [
+        "grocery",
+        "convenience",
+        "dining",
+        "online_shopping",
+        "electronics",
+        "household",
+        "telecom",
+        "education",
+        "utility",
+        "entertainment",
+        "health",
+        "transport",
+        "clothing",
+        "insurance",
+        "tax",
+        "other"
+      ]
+    },
+
+    "category": {
+      "type": "object",
+      "required": ["name", "type", "amount", "items"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "カテゴリの表示名",
+          "examples": ["スーパー", "外食", "コンビニ"]
+        },
+        "type": {
+          "$ref": "#/$defs/categoryType"
+        },
+        "amount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "カテゴリ合計金額（items の amount 合計と一致すること）"
+        },
+        "items": {
+          "type": "array",
+          "description": "カテゴリ内の利用明細。金額降順を推奨",
+          "items": { "$ref": "#/$defs/transaction" },
+          "minItems": 1
+        }
+      }
+    },
+
+    "transaction": {
+      "type": "object",
+      "required": ["name", "amount", "count"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "利用店名・商品名"
+        },
+        "amount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "合計利用金額"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "利用回数"
+        },
+        "dates": {
+          "type": "array",
+          "description": "個別の利用日 (YYYY-MM-DD)。省略可",
+          "items": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "isRecurring": {
+          "type": "boolean",
+          "default": false,
+          "description": "毎月定額で発生するサブスク・固定費か"
+        }
+      }
+    },
+
+    "subscriptionType": {
+      "type": "string",
+      "description": "サブスクリプションの分類",
+      "enum": [
+        "mobile",
+        "streaming",
+        "app",
+        "utility",
+        "insurance",
+        "membership",
+        "other"
+      ]
+    },
+
+    "subscription": {
+      "type": "object",
+      "required": ["name", "amount", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "サービス名"
+        },
+        "amount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "月額料金"
+        },
+        "type": {
+          "$ref": "#/$defs/subscriptionType"
+        }
+      }
+    },
+
+    "insightSeverity": {
+      "type": "string",
+      "description": "インサイトの重要度",
+      "enum": ["info", "warning", "highlight"]
+    },
+
+    "insight": {
+      "type": "object",
+      "required": ["severity", "title", "description"],
+      "additionalProperties": false,
+      "properties": {
+        "severity": {
+          "$ref": "#/$defs/insightSeverity"
+        },
+        "title": {
+          "type": "string",
+          "description": "見出し（短く）"
+        },
+        "description": {
+          "type": "string",
+          "description": "詳細説明"
+        }
+      }
+    }
+  }
+}
